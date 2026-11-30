@@ -17,7 +17,7 @@ final readonly class ClubTournamentResultsPreprocessor
     ) {
     }
 
-    public function preprocess(string $raw, ?string $standings = null, ?string $sourceDirectory = null): ClubTournamentResultsPreview
+    public function preprocess(string $raw, ?string $standings = null, ?string $sourceDirectory = null, bool $isGp = false): ClubTournamentResultsPreview
     {
         $decoded = $this->fileDecoder->decode($raw);
         $results = $this->parser->parse($decoded, $standings !== null ? $this->fileDecoder->decode($standings) : null);
@@ -27,6 +27,8 @@ final readonly class ClubTournamentResultsPreprocessor
             results: $results,
             standings: $this->standingsBuilder->buildStandings($this->playersByPosition($results->players)),
             hhText: $this->removeHeaderLine($decoded),
+            isGp: $isGp,
+            gpSeason: $isGp ? (new \App\Service\ClubGp\GpSeasonResolver())->resolve($results->getDateCode()) : null,
         );
     }
 

@@ -12,6 +12,7 @@ final class ProtectedGetUnauthenticatedEndpointTest extends ApiEndpointTestCase
 
         foreach ([
             '/api/user/profile/data',
+            '/api/user/clubs/4/kmp/configuration',
             '/api/user/players/manage/data',
             '/api/user/tournament-results/add/data',
         ] as $path) {

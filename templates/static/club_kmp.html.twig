@@ -1,0 +1,25 @@
+{% extends 'base.html.twig' %}
+{% block body %}
+<section class="section" x-data="kmpResult({{ organizationId }},{{ qualificationId }})" x-init="load()">
+ <a href="{{ path('app_club_gp_page',{organizationId:organizationId}) }}">← Grand Prix klubu</a>
+ <h1 class="title" x-text="data?.qualification?.name ?? 'Kwalifikacje KMP'"></h1>
+ <p>Suma KMP = 2 × punkty GP + ranking klubu + ranking PFS w okresie.</p>
+ <p class="notification is-info">Proponowane składy — ostateczne zgłoszenie reprezentacji ustala klub.</p>
+ <p role="status" aria-live="polite" x-show="loading">Ładowanie kwalifikacji…</p><p role="alert" x-show="error" x-text="error"></p>
+ <template x-if="data"><div>
+  <p x-text="'Okres GP: '+data.qualification.gpFrom+' – '+data.qualification.gpTo+'; PFS: '+data.qualification.pfsFrom+' – '+data.qualification.pfsTo"></p>
+  <p x-text="'Minimum '+data.qualification.minClubGames+' partii klubowych w okresie '+data.qualification.clubGamesFrom+' – '+data.qualification.clubGamesTo"></p>
+  <p x-text="'Notowanie klubowe: '+(data.sources.clubRanking?.date ?? 'brak')+'; zweryfikowane PFS do: '+(data.sources.pfsCoverage.verifiedThroughDate ?? 'brak potwierdzenia')"></p>
+  <p class="notification is-warning" x-show="!data.completeness.rosterComplete">Propozycja niekompletna: brakuje zweryfikowanych danych, pozostają wolne lub sporne miejsca. Brak danych nie oznacza braku startów.</p>
+  <p x-show="data.sources.clubRanking"><a :href="'/tournaments/'+data.sources.clubRanking?.tournamentId">Turniej źródłowy notowania klubowego</a></p>
+  <div class="columns is-multiline mt-4"><template x-for="team in data.teams" :key="team.number"><div class="column is-half"><div class="box"><h2 class="title is-5" x-text="'Drużyna '+team.number+' ('+team.capacity+' miejsc)'"></h2><template x-for="id in team.playerIds" :key="id"><p x-text="name(id)"></p></template><p x-show="team.vacantSlots" x-text="'Wolne miejsca: '+team.vacantSlots"></p><p x-show="team.unresolvedSlots" x-text="'Sporne miejsca: '+team.unresolvedSlots"></p></div></div></template></div>
+  <h2 class="title is-5">Rezerwa</h2><template x-for="r in data.reserves" :key="r.playerId"><p x-text="name(r.playerId)"></p></template>
+  <template x-for="g in data.unresolvedGroups" :key="g.id"><div class="notification is-warning"><strong>Remis na granicy składu</strong><p x-text="g.playerIds.map(id=>name(id)).join(', ')"></p></div></template>
+  <p x-show="!data.rows.length">Brak zawodników powiązanych z klubem.</p>
+  <div class="table-container"><table class="table is-striped is-fullwidth"><thead><tr><th>Miejsce KMP</th><th>Zawodnik</th><th>GP</th><th>Ranking klubu</th><th>PFS w okresie</th><th>Suma KMP</th><th>Partie klubowe</th><th>Kwalifikacja</th></tr></thead><tbody><template x-for="r in data.rows" :key="r.playerId"><tr><td x-text="r.place ?? '—'"></td><td><a :href="r.slug?'/players/'+r.slug:'#'" x-text="r.name"></a></td><td x-text="r.gpPoints"></td><td x-text="r.clubRank?.display ?? 'brak notowania'"></td><td><span x-text="r.pfsRank?.display ?? 'brak danych'"></span><details><summary>Podstawa PFS</summary><p x-text="'Skalpy: '+(r.pfsScalps ?? '—')+'; partie: '+(r.pfsGames ?? '—')"></p></details></td><td><strong x-text="r.total?.display ?? 'niekompletna'"></strong></td><td x-text="r.clubGames"></td><td x-text="r.eligible?'Spełnia warunki':r.exclusionCodes.concat(r.incompleteCodes).map(reason).join(', ')"></td></tr></template></tbody></table></div>
+ </div></template>
+</section>
+<script>
+function kmpResult(org,id){return {data:null,error:'',loading:true,name(id){return this.data?.rows.find(r=>r.playerId===id)?.name ?? String(id);},reason(c){return ({below_minimum:'Za mało partii',unavailable:'Niedostępny',missing_club_ranking:'Brak notowania klubowego',incomplete_pfs_history:'Niepotwierdzona historia PFS',missing_pfs_scalps:'Brak skalpów PFS'})[c]??c;},async load(){this.loading=true;this.error='';try{const r=await fetch(`/api/clubs/${org}/kmp/${id}`,{cache:'no-cache'});if(!r.ok)throw Error('Nie udało się pobrać kwalifikacji.');this.data=await r.json();}catch(e){this.error=e.message;this.data=null;}finally{this.loading=false;}}};}
+</script>
+{% endblock %}

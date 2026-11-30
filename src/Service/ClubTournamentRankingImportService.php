@@ -43,6 +43,13 @@ final readonly class ClubTournamentRankingImportService
             throw new ClubTournamentRankingUnavailable('Could not fetch the published club ranking: '.$url);
         }
 
+        // The legacy site may serve its latest earlier snapshot for an unpublished event.
+        if (preg_match('~<h2>\s*Lista rankingowa po turnieju\s*</h2>~u', $html)) {
+            throw new ClubTournamentRankingUnavailable('The requested tournament ranking has not been published yet.');
+        }
+        if (preg_match('~ktour\.php\?t=(\d{8})0~', $html, $match) && (int) $match[1] < $sourceDate) {
+            throw new ClubTournamentRankingUnavailable('The requested tournament ranking has not been published yet.');
+        }
         return new ClubTournamentRankingSnapshot($dateCode, $url, $html, $this->parser->parse($html, $sourceDate, true));
     }
 

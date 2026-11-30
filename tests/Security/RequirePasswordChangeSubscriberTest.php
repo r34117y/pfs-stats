@@ -17,7 +17,7 @@ class RequirePasswordChangeSubscriberTest extends TestCase
     {
         $security = $this->createMock(Security::class);
         $urlGenerator = $this->createMock(UrlGeneratorInterface::class);
-        $kernel = $this->createMock(HttpKernelInterface::class);
+        $kernel = $this->createStub(HttpKernelInterface::class);
 
         $security
             ->expects($this->once())
@@ -49,7 +49,7 @@ class RequirePasswordChangeSubscriberTest extends TestCase
     {
         $security = $this->createMock(Security::class);
         $urlGenerator = $this->createMock(UrlGeneratorInterface::class);
-        $kernel = $this->createMock(HttpKernelInterface::class);
+        $kernel = $this->createStub(HttpKernelInterface::class);
 
         $security
             ->expects($this->once())

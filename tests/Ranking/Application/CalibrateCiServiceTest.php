@@ -18,15 +18,15 @@ final class CalibrateCiServiceTest extends TestCase
         $start = new \DateTimeImmutable('2020-01-01');
         $end = new \DateTimeImmutable('2021-12-31');
 
+        // Same two opponents throughout: player 1 leads after two games,
+        // then loses the lead. A late entrant would lead both comparison pools.
         $games = [
             new GameRecord(1, new \DateTimeImmutable('2020-01-10'), 1, 1, 2, 420, 300),
             new GameRecord(1, new \DateTimeImmutable('2020-01-11'), 2, 1, 2, 410, 320),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-12'), 3, 1, 3, 260, 430),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-13'), 4, 1, 3, 250, 440),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-14'), 5, 1, 3, 240, 450),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-15'), 6, 1, 3, 230, 460),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-16'), 7, 2, 3, 220, 470),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-17'), 8, 2, 3, 210, 480),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-12'), 3, 1, 2, 260, 430),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-13'), 4, 1, 2, 250, 440),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-14'), 5, 1, 2, 240, 450),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-15'), 6, 1, 2, 230, 460),
         ];
 
         $dataSource = new class($start, $end, $games) implements GamesDataSource {
@@ -70,7 +70,7 @@ final class CalibrateCiServiceTest extends TestCase
             sigmaPrior: 2.0,
             maxIter: 40,
             tol: 1e-6,
-            wGrid: [0.8, 1.2, 1.6, 2.0],
+            wGrid: [0.8, 1.2, 1.6, 2.0, 10.0],
             minGamesForPlayer: 1,
             seed: 1234,
             outDir: 'var/reports/pfs-ci-calibration',

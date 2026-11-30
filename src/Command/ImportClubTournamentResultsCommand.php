@@ -41,6 +41,7 @@ final class ImportClubTournamentResultsCommand extends Command
         $this
             ->addArgument('path', InputArgument::REQUIRED, 'Path to the HH file.')
             ->addArgument('organization-id', InputArgument::REQUIRED, 'Target organization database id.')
+            ->addOption('gp', null, InputOption::VALUE_NONE, 'Include this tournament in club GP (default false).')
             ->addOption('standings', null, InputOption::VALUE_REQUIRED, 'Final standings file; defaults to the adjacent file without HH in its name.');
     }
 
@@ -85,18 +86,18 @@ final class ImportClubTournamentResultsCommand extends Command
             $parsed = $this->parser->parse($this->fileDecoder->decode($raw), $standings);
             $metadata = $this->metadataResolver ?? new \App\Service\ClubTournamentMetadataResolver();
             $parsed = $metadata->apply($parsed, $metadata->directoryFromPath($path));
-            $result = $this->importService->import($parsed, $organizationId);
+            $result = $this->importService->import($parsed, $organizationId, (bool) $input->getOption('gp'));
         } catch (\Throwable $exception) {
             $io->error(sprintf('Could not import tournament: %s', $exception->getMessage()));
 
             return Command::FAILURE;
         }
 
-        try {
-            $this->datasetVersion?->bumpVersion();
-        } catch (\Throwable $exception) {
-            $io->warning(sprintf('Tournament %d is saved, but cache refresh failed: %s. Run app:cache:refresh-after-import.', $result->tournamentId, $exception->getMessage()));
+        $publication = \App\Service\ClubGp\MutationPublicationService::publish($this->datasetVersion);
+        if ($publication['cachePublicationPending']) {
+            $io->warning(sprintf('Tournament %d is saved, but cache refresh failed. Run app:cache:refresh-after-import.', $result->tournamentId));
         }
+        $io->text('GP: '.($result->isGp ? $result->gpSeason : 'false').'; persisted=true; cachePublicationPending='.($publication['cachePublicationPending'] ? 'true' : 'false'));
 
         $io->success(sprintf(
             'Imported %s as tournament database id %d.',

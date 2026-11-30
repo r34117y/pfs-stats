@@ -16,6 +16,11 @@ final class ApiGetEndpointInventoryTest extends TestCase
     private const array COVERED_GET_ROUTES = [
         '/api/annotated-games',
         '/api/clubs',
+        '/api/clubs/{organizationId}/kmp',
+        '/api/clubs/{organizationId}/kmp/{qualificationId}',
+        '/api/user/clubs/{organizationId}/kmp/configuration',
+        '/api/clubs/{organizationId}/gp',
+        '/api/clubs/{organizationId}/gp/seasons',
         '/api/games/{id}',
         '/api/old-rank',
         '/api/organizations',
@@ -107,7 +112,7 @@ final class ApiGetEndpointInventoryTest extends TestCase
             $coveredRoutes,
             'Update COVERED_GET_ROUTES when adding or removing GET ApiResource endpoints.',
         );
-        self::assertCount(80, $coveredRoutes);
+        self::assertCount(85, $coveredRoutes);
         self::assertSame($coveredRoutes, array_values(array_unique($coveredRoutes)), 'Duplicate covered GET route entry.');
     }
 

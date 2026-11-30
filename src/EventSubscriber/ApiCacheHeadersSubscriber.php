@@ -32,6 +32,24 @@ final class ApiCacheHeadersSubscriber implements EventSubscriberInterface
             return;
         }
 
+        if (str_starts_with($path, '/api/user/clubs/') || preg_match('~^/api/user/tournament-results/(preprocess|import)-club-results$~', $path)) {
+            $response->setPrivate();
+            $response->setMaxAge(0);
+            $response->setSharedMaxAge(0);
+            $response->setPrivate();
+            $response->headers->removeCacheControlDirective('stale-while-revalidate');
+            $response->headers->addCacheControlDirective('no-store', true);
+            return;
+        }
+        if (preg_match('~^/api/clubs/\d+/(gp|kmp)(/|$)~', $path) && ($response->isSuccessful() || $response->getStatusCode() === 304)) {
+            $response->setPublic();
+            $response->setMaxAge(0);
+            $response->setSharedMaxAge(0);
+            $response->headers->removeCacheControlDirective('stale-while-revalidate');
+            $response->headers->addCacheControlDirective('must-revalidate', true);
+            return;
+        }
+
         if (!str_starts_with((string) $request->attributes->get('_route', ''), '_api_')) {
             return;
         }
@@ -44,6 +62,7 @@ final class ApiCacheHeadersSubscriber implements EventSubscriberInterface
             $response->setPrivate();
             $response->setMaxAge(0);
             $response->setSharedMaxAge(0);
+            $response->setPrivate();
             $response->headers->addCacheControlDirective('no-store', true);
 
             return;

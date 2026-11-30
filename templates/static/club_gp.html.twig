@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+{% block body %}
+<section class="section" x-data="clubGp({{ organizationId }})" x-init="load()">
+  <h1 class="title">Grand Prix klubu</h1>
+  <label for="gp-season">Sezon</label>
+  <select id="gp-season" class="select" x-model="season" @change="loadStandings()"><template x-for="s in seasons" :key="s.season"><option :value="s.season" x-text="s.season.replace('-', '/')"></option></template></select>
+  <p role="status" aria-live="polite" x-show="loading">Ładowanie wyników…</p>
+  <p role="alert" x-show="error" x-text="error"></p>
+  <p x-show="!loading && !error && data.empty">Brak turniejów GP w tym sezonie.</p>
+  <div class="table-container" x-show="!loading && !error && !data.empty">
+  <table class="table is-striped is-fullwidth"><thead><tr><th>Miejsce</th><th>Zawodnik</th><template x-for="t in data.tournaments" :key="t.id"><th><a :href="t.url" x-text="t.label+' '+t.date"></a></th></template><th>Suma GP</th></tr></thead><tbody>
+    <template x-for="r in data.rows" :key="r.playerId"><tr><td x-text="r.place"></td><td><a :href="r.slug ? '/players/'+r.slug : '#'" x-text="r.name"></a></td><template x-for="v in r.results" :key="v.tournamentId"><td :class="{'has-text-grey':v.discarded}" :title="v.discarded?'Wynik odrzucony':v.status==='absent'?'Nieobecność':'Wynik zaliczony'" x-text="v.status==='absent'?'—':v.points+(v.discarded?' (odrzucony)':'')"></td></template><td><strong x-text="r.totalPoints"></strong></td></tr></template>
+  </tbody></table></div>
+  <h2 class="title is-4 mt-5">Kwalifikacje KMP</h2><p><a href="{{ path('app_club_kmp_configuration',{organizationId:organizationId}) }}">Ustawienia kwalifikacji KMP (administrator)</a></p><p x-show="!qualifications.length">Brak skonfigurowanych edycji.</p><template x-for="q in qualifications" :key="q.id"><p><a :href="'/clubs/'+org+'/kmp/'+q.id" x-text="q.name"></a></p></template>
+</section>
+<script>
+function clubGp(org){return {org,season:'',seasons:[],qualifications:[],loading:true,error:'',data:{empty:true,tournaments:[],rows:[]},
+async load(){try{const r=await fetch(`/api/clubs/${org}/gp/seasons`,{cache:'no-cache'});if(!r.ok)throw Error('Nie udało się pobrać sezonów.');const d=await r.json();this.seasons=d.seasons;this.season=d.defaultSeason??'';await this.loadStandings();const q=await fetch(`/api/clubs/${org}/kmp`,{cache:'no-cache'});if(q.ok)this.qualifications=(await q.json()).qualifications;}catch(e){this.error=e.message;this.loading=false;}},
+async loadStandings(){this.loading=true;this.error='';try{const r=await fetch(`/api/clubs/${org}/gp`+(this.season?'?season='+encodeURIComponent(this.season):''),{cache:'no-cache'});if(!r.ok)throw Error('Nie udało się pobrać klasyfikacji GP.');this.data=await r.json();}catch(e){this.error=e.message;this.data={empty:true,tournaments:[],rows:[]};}finally{this.loading=false;}}};}
+</script>
+{% endblock %}

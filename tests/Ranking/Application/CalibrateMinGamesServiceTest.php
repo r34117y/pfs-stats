@@ -18,17 +18,17 @@ final class CalibrateMinGamesServiceTest extends TestCase
         $start = new \DateTimeImmutable('2020-01-01');
         $end = new \DateTimeImmutable('2021-12-31');
 
+        // Same two opponents throughout: player 1 leads after two games,
+        // then loses the lead. A late entrant would lead both comparison pools.
         $games = [
             new GameRecord(1, new \DateTimeImmutable('2020-01-10'), 1, 1, 2, 420, 300),
             new GameRecord(1, new \DateTimeImmutable('2020-01-11'), 2, 1, 2, 410, 320),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-12'), 3, 1, 3, 280, 430),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-13'), 4, 1, 3, 260, 450),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-14'), 5, 1, 3, 270, 440),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-15'), 6, 1, 3, 275, 435),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-16'), 7, 1, 3, 290, 420),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-17'), 8, 1, 3, 300, 410),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-18'), 9, 2, 3, 260, 440),
-            new GameRecord(1, new \DateTimeImmutable('2020-01-19'), 10, 2, 3, 250, 450),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-12'), 3, 1, 2, 280, 430),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-13'), 4, 1, 2, 260, 450),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-14'), 5, 1, 2, 270, 440),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-15'), 6, 1, 2, 275, 435),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-16'), 7, 1, 2, 290, 420),
+            new GameRecord(1, new \DateTimeImmutable('2020-01-17'), 8, 1, 2, 300, 410),
         ];
 
         $dataSource = new class($start, $end, $games) implements GamesDataSource {

@@ -36,7 +36,7 @@
                         <label class="label">Organizacja</label>
                         <div class="control">
                             <div class="select is-fullwidth">
-                                <select x-model="selectedOrganizationId">
+                                <select x-model="selectedOrganizationId" @change="invalidatePreview()">
                                     <template x-for="organization in data.organizations" :key="organization.id">
                                         <option x-bind:value="organization.id" x-text="organization.name"></option>
                                     </template>
@@ -45,6 +45,7 @@
                         </div>
                     </div>
 
+                    <div class="field"><label class="checkbox"><input id="is-gp" type="checkbox" x-model="isGp" @change="isGp = $event.target.checked; gpChanged()" :disabled="importing"> Turniej GP</label></div>
                     <div class="field">
                         <label class="label">Pliki z wynikami</label>
                         <div class="control">
@@ -64,7 +65,7 @@
 
                     <div class="field">
                         <label class="label">Katalog turnieju (wymagany dla Blubry)</label>
-                        <input class="input" type="text" x-model="sourceDirectoryName" placeholder="DDMMYYYY_BlubryXXX_Nazwa">
+                        <input class="input" type="text" x-model="sourceDirectoryName" @change="sourceDirectoryName = $event.target.value; gpChanged()" placeholder="DDMMYYYY_BlubryXXX_Nazwa">
                         <p class="help">Nazwa katalogu określa datę i numer turnieju. Możesz wybrać cały katalog poniżej albo wpisać jego nazwę po wybraniu dwóch plików.</p>
                         <input class="input mt-2" type="file" webkitdirectory multiple x-on:change="preprocessResultsFile" x-bind:disabled="!selectedOrganizationId || preprocessing">
                     </div>
@@ -111,6 +112,7 @@
             x-show="previewModalOpen"
             x-cloak
             x-on:click="handlePreviewModalClick"
+            @change="if ($event.target.matches('[data-gp-toggle]')) { isGp = $event.target.checked; gpChanged(); }"
         >
             <div class="modal-background" data-preview-action="cancel"></div>
             <div x-html="previewHtml"></div>
@@ -179,7 +181,26 @@
                         (recentImport) => Number(recentImport.organizationId) === Number(this.selectedOrganizationId)
                     );
                 },
-                async preprocessResultsFile(event) {
+                isGp: false,
+                pendingIsGp: false,
+                formRevision: 0,
+                previewRevision: -1,
+                currentFiles: [],
+                invalidatePreview() {
+                    this.formRevision++;
+                    this.previewRevision = -1;
+                    this.previewModalOpen = false;
+                    this.previewHtml = '';
+                    this.pendingResultsFile = null;
+                },
+                async gpChanged() {
+                    this.invalidatePreview();
+                    if (this.currentFiles.length) await this.preprocessResultsFile({target:{files:this.currentFiles,value:''}}, true);
+                },
+                async preprocessResultsFile(event, preserveGp = false) {
+                    this.invalidatePreview();
+                    const requestRevision = this.formRevision;
+
                     this.warning = '';
                     this.error = '';
                     this.success = '';
@@ -188,6 +209,10 @@
                     this.pendingSourceDirectory = '';
                     this.pendingOrganizationId = '';
                     const files = Array.from(event.target.files ?? []);
+                    this.currentFiles = files;
+                    if (!preserveGp) this.isGp = files.some(item => /_GP\d+_/.test(item.name));
+                    const requestIsGp = this.isGp;
+
                     const hhFiles = files.filter((item) => /HH\.txt$/i.test(item.name));
                     if (hhFiles.length > 1) {
                         this.error = 'Wybierz katalog jednego turnieju.';
@@ -215,6 +240,7 @@
                     if (this.sourceDirectoryName) formData.append('sourceDirectory', this.sourceDirectoryName);
                     if (standingsFile) formData.append('standings', standingsFile);
                     formData.append('organizationId', this.selectedOrganizationId);
+                    formData.append('isGp', String(requestIsGp));
                     this.preprocessing = true;
 
                     try {
@@ -225,11 +251,15 @@
                         });
 
                         const text = await response.text();
+                        if (requestRevision !== this.formRevision) return;
+
                         if (!response.ok) {
                             this.error = text || 'Nie udalo sie przetworzyc pliku.';
                             return;
                         }
 
+                        this.pendingIsGp = requestIsGp;
+                        this.previewRevision = requestRevision;
                         this.pendingResultsFile = file;
                         this.pendingStandingsFile = standingsFile ?? null;
                         this.pendingSourceDirectory = this.sourceDirectoryName;
@@ -237,9 +267,9 @@
                         this.previewHtml = text;
                         this.previewModalOpen = true;
                     } catch (e) {
-                        this.error = 'Blad podczas przesylania pliku.';
+                        if (requestRevision === this.formRevision) this.error = 'Blad podczas przesylania pliku.';
                     } finally {
-                        this.preprocessing = false;
+                        if (requestRevision === this.formRevision) this.preprocessing = false;
                         event.target.value = '';
                     }
                 },
@@ -253,7 +283,7 @@
                     }
                 },
                 async importResultsFile() {
-                    if (this.importing) {
+                    if (this.importing || this.preprocessing || this.previewRevision !== this.formRevision) {
                         return;
                     }
 
@@ -272,6 +302,7 @@
                     if (this.pendingSourceDirectory) formData.append('sourceDirectory', this.pendingSourceDirectory);
                     if (this.pendingStandingsFile) formData.append('standings', this.pendingStandingsFile);
                     formData.append('organizationId', this.pendingOrganizationId);
+                    formData.append('isGp', String(this.pendingIsGp));
 
                     try {
                         const response = await fetch('/api/user/tournament-results/import-club-results', {
@@ -306,6 +337,9 @@
                     }
                 },
                 closePreviewModal() {
+                    this.currentFiles = [];
+                    this.formRevision++;
+                    this.previewRevision = -1;
                     this.previewModalOpen = false;
                     this.previewHtml = '';
                     this.pendingResultsFile = null;

@@ -67,6 +67,13 @@ class Tournament
     #[ORM\JoinColumn(name: 'series_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
     private ?Series $series = null;
 
+    #[ORM\ManyToOne(targetEntity: ClubGpSeason::class)]
+    #[ORM\JoinColumn(name: 'gp_season_id', referencedColumnName: 'id', nullable: true, onDelete: 'RESTRICT')]
+    private ?ClubGpSeason $gpSeason = null;
+
+    public function getGpSeason(): ?ClubGpSeason { return $this->gpSeason; }
+    public function setGpSeason(?ClubGpSeason $season): self { $this->gpSeason = $season; return $this; }
+
     #[ORM\Column(name: 'legacy_series_id', nullable: true)]
     private ?int $legacySeriesId = null;
 

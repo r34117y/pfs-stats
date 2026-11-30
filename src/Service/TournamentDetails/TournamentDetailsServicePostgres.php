@@ -35,6 +35,8 @@ final readonly class TournamentDetailsServicePostgres implements TournamentDetai
             date: $date ? $date->format('Y-m-d') : (string) $row['dt'],
             refereeName: $row['referee'] !== null && $row['referee'] !== '' ? (string) $row['referee'] : null,
             address: $row['place'] !== null && $row['place'] !== '' ? (string) $row['place'] : null,
+            isGp: $row['gp_season_id'] !== null,
+            gpSeason: $row['gp_season_id'] !== null ? (new \App\Service\ClubGp\GpSeasonResolver())->resolve((int)$row['dt']) : null,
         );
     }
 
@@ -107,7 +109,7 @@ final readonly class TournamentDetailsServicePostgres implements TournamentDetai
     private function fetchTournamentRow(int $tournamentId): array
     {
         $row = $this->connection->fetchAssociative(
-            "SELECT id, organization_id, COALESCE(fullname, name) AS tournament_name, dt, referee, place
+            "SELECT id, organization_id, COALESCE(fullname, name) AS tournament_name, dt, referee, place, gp_season_id
              FROM tournament
              WHERE id = :tournamentId",
             ['tournamentId' => $tournamentId]

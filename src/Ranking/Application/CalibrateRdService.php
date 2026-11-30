@@ -214,7 +214,7 @@ final readonly class CalibrateRdService
         );
 
         $stableCheckpoint = max($config->stableGames, $config->minStableGames);
-        $allCheckpoints = array_values(array_unique(array_merge($earlyCheckpoints, [$stableCheckpoint])));
+        $allCheckpoints = array_values(array_unique(array_merge($earlyCheckpoints, [$config->earlyGames, $stableCheckpoint])));
 
         $stateByPlayer = [];
         $totalGames = [];

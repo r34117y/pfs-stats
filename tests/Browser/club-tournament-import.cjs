@@ -36,6 +36,7 @@ const assert = require('node:assert/strict');
         const organization = page.locator('select[x-model=selectedOrganizationId]');
         await organization.selectOption(organizationId);
         const beforeList = await (await context.request.get(`/api/tournaments?org=${organizationId}`)).json();
+        const beforeRanking = await (await context.request.get(`/api/ranking?org=${organizationId}`)).json();
         const beforeIds = new Set(beforeList.tournaments.map(tournament => tournament.id));
         const pairInput = page.locator('input[x-ref=resultsInput]');
         const directory = process.env.CLUB_IMPORT_DIRECTORY;
@@ -61,6 +62,8 @@ const assert = require('node:assert/strict');
         assert.ok(heading.startsWith('Blubry'));
         if (directory) assert.equal(heading, path.basename(directory).replace(/^\d{4}\.?\d{4}_/, ''), 'Directory metadata must override the HH heading');
         assert.ok(await modal.locator('tbody tr').count() > 0);
+        const suggestedGp = [hh, standings].some(file => /_GP\d+_/.test(path.basename(file)));
+        assert.equal(await modal.locator('#is-gp-preview').isChecked(), suggestedGp);
         // Cancelling must not write the tournament.
         await modal.getByRole('button', { name: 'Anuluj', exact: true }).click();
         assert.equal((await upload([hh, standings])).status(), 200);
@@ -75,9 +78,16 @@ const assert = require('node:assert/strict');
         assert.ok(afterList.tournaments.some(tournament => tournament.id === payload.tournamentId), 'Import must invalidate the primed tournament list cache');
         assert.equal(payload.legacyTournamentId, undefined);
         const homeRanking = await (await context.request.get(`/api/ranking?org=${organizationId}`)).json();
-        assert.equal(homeRanking.lastTournamentId, payload.tournamentId, 'Home page ranking must reference the imported tournament');
+        if (payload.rankingRowsCount > 0) {
+            assert.equal(homeRanking.lastTournamentId, payload.tournamentId, 'Home page ranking must reference the published imported ranking');
+        } else {
+            assert.ok(payload.rankingWarning);
+            assert.equal(homeRanking.lastTournamentId, beforeRanking.lastTournamentId);
+            const values = rows => rows.map(({ '@id': technicalId, ...row }) => row);
+            assert.deepEqual(values(homeRanking.rows), values(beforeRanking.rows));
+        }
+        assert.equal(payload.isGp, suggestedGp);
         assert.ok(homeRanking.rows.length > 0);
-        assert.ok(payload.rankingRowsCount > 0);
         await page.locator('.message.is-success:visible').waitFor();
         await page.getByRole('link', { name: heading, exact: true }).waitFor();
         assert.equal((await upload([hh, standings])).status(), 409);

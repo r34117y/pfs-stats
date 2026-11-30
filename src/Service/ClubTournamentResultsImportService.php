@@ -37,7 +37,7 @@ final readonly class ClubTournamentResultsImportService
     /**
      * @throws Exception
      */
-    public function import(ParsedClubTournamentResults $results, int $organizationId): ClubTournamentImportResult
+    public function import(ParsedClubTournamentResults $results, int $organizationId, bool $isGp = false): ClubTournamentImportResult
     {
         if ($organizationId <= 0) {
             throw new BadRequestHttpException('Organization id must be a positive integer.');
@@ -71,7 +71,13 @@ final readonly class ClubTournamentResultsImportService
             $rankingWarning = 'Źródło udostępnia ranking i pozycje bez liczby partii. Brakujące liczby partii są oznaczone kreską.';
         }
 
-        return $this->connection->transactional(function (Connection $connection) use ($results, $organizationId, $dateCode, $fullname, $rankingSnapshot, $rankingWarning): ClubTournamentImportResult {
+        return $this->connection->transactional(function (Connection $connection) use ($results, $organizationId, $dateCode, $fullname, $rankingSnapshot, $rankingWarning, $isGp): ClubTournamentImportResult {
+            $gpRepository = new \App\Repository\ClubGpSeasonRepository($connection);
+            $gpRepository->lock($organizationId);
+            if ($this->existingTournamentFinder->findExistingTournamentId($organizationId, $dateCode, $results->name) !== null) {
+                throw new ConflictHttpException('Tournament already exists after acquiring import lock.');
+            }
+            $gpSeasonId = $isGp ? $gpRepository->assignableSeason($organizationId, $dateCode) : null;
             $catalog = $this->playerCatalogService->loadClubImportPlayerCatalog($organizationId);
 
             $createdPlayerIds = [];
@@ -140,6 +146,8 @@ final readonly class ClubTournamentResultsImportService
                 ],
             );
 
+            if ($gpSeasonId !== null) { $connection->update('tournament', ['gp_season_id'=>$gpSeasonId], ['id'=>$tournamentId]); }
+
             $gamesCount = $this->insertTournamentGames($connection, $organizationId, $tournamentId, $playersByPosition);
 
             foreach ($standings as $index => $standing) {
@@ -173,6 +181,8 @@ final readonly class ClubTournamentResultsImportService
                 'data' => json_encode([
                     'tournamentDbId' => $tournamentId,
                     'sourceDirectory' => $results->sourceDirectory,
+                    'isGp' => $isGp,
+                    'gpSeason' => $isGp ? (new \App\Service\ClubGp\GpSeasonResolver())->resolve($dateCode) : null,
                     'rankingRowsCount' => count($rankingSnapshot?->rows ?? []),
                     'rankingWarning' => $rankingWarning,
                     'byesWithoutKnownRound' => $this->byesWithoutKnownRound($playersByPosition),
@@ -190,6 +200,8 @@ final readonly class ClubTournamentResultsImportService
                 linkedPlayerIds: array_values(array_unique($linkedPlayerIds)),
                 rankingRowsCount: count($rankingSnapshot?->rows ?? []),
                 rankingWarning: $rankingWarning,
+                isGp: $isGp,
+                gpSeason: $isGp ? (new \App\Service\ClubGp\GpSeasonResolver())->resolve($dateCode) : null,
             );
         });
     }
@@ -402,6 +414,13 @@ final readonly class ClubTournamentResultsImportService
             throw new LogicException('More than one player matches for ' . $playerName);
         }
 
+        // Verified source spelling for this named player; never infer nicknames globally.
+        $alias = ['Bartek Bartczak'=>'Bartosz Bartczak', 'Bartosz Bartczak'=>'Bartek Bartczak'][$playerName] ?? null;
+        if ($alias !== null) {
+            $matches = array_values(array_filter($catalog, fn(array $candidate): bool => $candidate['normalized'] === $this->nameNormalizer->normalizeForMatch($alias)));
+            if (count($matches) > 1) { throw new LogicException('More than one player matches verified alias for '.$playerName); }
+            return $matches[0] ?? null;
+        }
         return null;
     }
 

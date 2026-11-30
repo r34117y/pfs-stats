@@ -67,6 +67,18 @@ class PagesController extends AbstractController
         ]);
     }
 
+    #[Route('/clubs/{organizationId}/kmp/{qualificationId}', name: 'app_club_kmp_page', methods: ['GET'])]
+    public function clubKmp(int $organizationId, int $qualificationId): Response
+    {
+        return $this->render('static/club_kmp.html.twig', ['organizationId'=>$organizationId, 'qualificationId'=>$qualificationId]);
+    }
+
+    #[Route('/clubs/{organizationId}/gp', name: 'app_club_gp_page', methods: ['GET'])]
+    public function clubGp(int $organizationId): Response
+    {
+        return $this->render('static/club_gp.html.twig', ['organizationId' => $organizationId]);
+    }
+
     #[Route('/clubs', name: 'app_clubs_page')]
     public function clubs(): Response
     {

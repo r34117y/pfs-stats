@@ -69,7 +69,8 @@ final readonly class ImportClubTournamentResultsProcessor implements ProcessorIn
             }
             $parsed = $this->parser->parse($this->fileDecoder->decode($raw), $standings !== null ? $this->fileDecoder->decode($standings) : null);
             $parsed = ($this->metadataResolver ?? new \App\Service\ClubTournamentMetadataResolver())->apply($parsed, $request?->request->get('sourceDirectory'), true);
-            $result = $this->importService->import($parsed, $organizationId);
+            $isGp = (new \App\Service\ClubGp\GpImportFlagParser())->parse($request?->request->get('isGp'));
+            $result = $this->importService->import($parsed, $organizationId, $isGp);
         } catch (HttpExceptionInterface $exception) {
             return new Response($exception->getMessage(), $exception->getStatusCode());
         } catch (\Throwable $exception) {
@@ -80,14 +81,16 @@ final readonly class ImportClubTournamentResultsProcessor implements ProcessorIn
         }
 
         $message = sprintf('Zaimportowano turniej %s.', $parsed->name);
-        try {
-            $this->datasetVersion?->bumpVersion();
-        } catch (\Throwable) {
-            $message .= ' Turniej jest zapisany, ale odświeżenie statystyk wymaga pomocy administratora.';
+        $publication = \App\Service\ClubGp\MutationPublicationService::publish($this->datasetVersion);
+        if ($publication['cachePublicationPending']) {
+            $message .= ' Turniej jest zapisany, ale odświeżenie statystyk wymaga pomocy administratora. Uruchom app:cache:refresh-after-import.';
         }
 
         return new JsonResponse([
             'message' => $message,
+            ...$publication,
+            'isGp' => $result->isGp,
+            'gpSeason' => $result->gpSeason,
             'tournamentId' => $result->tournamentId,
             'playersCount' => $result->playersCount,
             'gamesCount' => $result->gamesCount,

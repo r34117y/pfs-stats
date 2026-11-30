@@ -28,6 +28,7 @@ final readonly class TournamentRoundProcessor implements ProcessorInterface
         private LoggerInterface $tournamentRoundErrorLogger,
         #[Autowire('%kernel.logs_dir%/tournament_round_payload.log')]
         private string $payloadLogPath,
+        private ?\App\Service\DatasetVersionService $datasetVersion = null,
     ) {
     }
 
@@ -48,9 +49,14 @@ final readonly class TournamentRoundProcessor implements ProcessorInterface
             }
 
             $importResult = $this->tournamentRoundImportService->import($payload);
-            $this->refreshCacheAfterImportLauncher->launchWarmup();
-
-            return new TournamentRoundResponse(sprintf('Imported tournament %d.', $importResult->tournamentId));
+            $publication = \App\Service\ClubGp\MutationPublicationService::publish($this->datasetVersion);
+            $message = sprintf('Imported tournament %d.', $importResult->tournamentId);
+            if (!$publication['cachePublicationPending']) {
+                try { $this->refreshCacheAfterImportLauncher->launchWarmup($this->datasetVersion?->getVersion()); }
+                catch (\Throwable) { $publication['cachePublicationPending'] = true; }
+            }
+            if ($publication['cachePublicationPending']) { $message .= ' Data committed; run app:cache:refresh-after-import to publish statistics.'; }
+            return new TournamentRoundResponse($message);
         } catch (\Throwable $exception) {
             $this->tournamentRoundErrorLogger->error('Tournament round request failed.', [
                 'exception_class' => $exception::class,

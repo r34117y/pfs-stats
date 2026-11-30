@@ -20,6 +20,7 @@ final class RevertLatestTournamentImportCommand extends Command
     public function __construct(
         private readonly TournamentRoundRollbackService $tournamentRoundRollbackService,
         private readonly RefreshCacheAfterImportLauncher $refreshCacheAfterImportLauncher,
+        private readonly ?\App\Service\DatasetVersionService $datasetVersion = null,
     ) {
         parent::__construct();
     }
@@ -65,7 +66,12 @@ final class RevertLatestTournamentImportCommand extends Command
             ));
         }
 
-        $this->refreshCacheAfterImportLauncher->launchWarmup();
+        $publication = \App\Service\ClubGp\MutationPublicationService::publish($this->datasetVersion);
+        if ($publication['cachePublicationPending']) {
+            $io->warning('Rollback is committed; run app:cache:refresh-after-import to publish updated statistics.');
+        } else {
+            $this->refreshCacheAfterImportLauncher->launchWarmup($this->datasetVersion?->getVersion(), 21);
+        }
 
         return Command::SUCCESS;
     }

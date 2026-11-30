@@ -22,6 +22,7 @@ final class BackfillPlayerNamesCommand extends Command
     public function __construct(
         #[Autowire(service: 'doctrine.dbal.default_connection')]
         private readonly Connection $connection,
+        private readonly ?\App\Service\DatasetVersionService $datasetVersion = null,
     ) {
         parent::__construct();
     }
@@ -133,6 +134,8 @@ final class BackfillPlayerNamesCommand extends Command
                 $io->warning('Dry-run mode enabled: transaction rolled back.');
             } else {
                 $this->connection->commit();
+                $publication = \App\Service\ClubGp\MutationPublicationService::publish($this->datasetVersion, $updatedCount > 0);
+                if ($publication['cachePublicationPending']) { $io->warning('Changes committed; run app:cache:refresh-after-import.'); }
             }
         } catch (\Throwable $exception) {
             if ($this->connection->isTransactionActive()) {

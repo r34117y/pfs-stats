@@ -78,4 +78,6 @@ if [[ "$RUN_MIGRATIONS" == true ]]; then
   "${COMPOSE[@]}" exec -T -u www-data php php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 fi
 
+# GP history classification and KMP source certification are explicit operator steps.
+# See documentation/ClubGpKmp.md; deployment never imports the Halacha test event.
 echo "Deployment finished."

@@ -93,3 +93,20 @@ The displayed count uses the six calendar months ending on the selected tourname
 Count actual player-perspective HH games with an opponent and ranking contribution. Byes and non-ranking 400:0 / 0:400 forfeits do not count. Confirmed Blubry aliases are resolved for this calculation. The source ranking values, positions and audit records remain intact. Other organizations retain their existing counting rules.
 
 Daniel Ziarnik illustrates why source-list membership cannot establish eligibility: the imported Amsonia ranking (10 November 2026) includes him at 112.14. His last recorded club appearance is Itajara (3 March 2026, five games), outside the 10 May–10 November window. His computed count is therefore zero and he is omitted under the 10-game rule. Previously the count was recalculated but the source membership was retained, incorrectly displaying this stale entry.
+
+### Club GP
+
+The upload form suggests **Turniej GP** only when either selected filename contains case-sensitive `_GP\d+_`. The user may change the checkbox. A change invalidates the displayed preview; confirmation becomes available after a fresh preview. Cancelling writes nothing.
+
+The console never infers GP from the filename. Use `--gp` explicitly (default false). Example **on a disposable copy only**:
+
+```bash
+php bin/console app:clubs:tournaments:import \
+  tests/Fixtures/club_gp/24112026_Blubry566_GP3_Halacha/24112026_Blubry566_GP3_HalachaHH.txt 4 --gp
+```
+
+The adjacent final standings file is discovered automatically; `--standings=PATH` overrides it. GP and the existing import are committed together. Duplicate imports fail without adding results. If the published club ranking is unavailable or the legacy page explicitly has an empty tournament heading, the import succeeds with a warning and keeps the last published ranking.
+
+For already imported GP1/GP2, run `app:clubs:gp:backfill 4 --dry-run`, inspect the report, then run without `--dry-run`. Other events require an explicit verified `--selection=PATH` JSON; organizationId must match the argument. Sources and every stored participant/game are checked before any classification. This changes GP assignment and audit 9010, not source results or import audit 9002. Repeating it is a no-op.
+
+A successful commit with failed Redis publication reports `persisted=true` and `cachePublicationPending=true`. Recover with `app:cache:refresh-after-import --org=4`; do not repeat the import. See [GP/KMP operator instructions](ClubGpKmp.md).

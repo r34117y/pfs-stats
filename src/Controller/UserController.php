@@ -8,6 +8,12 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class UserController extends AbstractController
 {
+    #[\Symfony\Component\Routing\Attribute\Route('/user/clubs/{organizationId}/kmp', name:'app_club_kmp_configuration', methods:['GET'])]
+    public function clubKmpConfiguration(int $organizationId): \Symfony\Component\HttpFoundation\Response
+    {
+        return $this->render('user/club_kmp_configuration.html.twig',['organizationId'=>$organizationId]);
+    }
+
     #[Route('/user/profile', name: 'app_user_profile_page', methods: ['GET'])]
     public function profile(): Response
     {

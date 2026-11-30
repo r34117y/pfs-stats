@@ -18,6 +18,8 @@ final readonly class ClubTournamentImportResult
         public array $linkedPlayerIds,
         public int $rankingRowsCount = 0,
         public ?string $rankingWarning = null,
+        public bool $isGp = false,
+        public ?string $gpSeason = null,
     ) {
     }
 }

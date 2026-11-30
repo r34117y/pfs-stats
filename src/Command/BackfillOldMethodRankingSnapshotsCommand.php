@@ -126,7 +126,7 @@ final class BackfillOldMethodRankingSnapshotsCommand extends Command
                 $io->warning('Dry-run mode enabled: transaction rolled back.');
             } else {
                 $this->connection->commit();
-                if ($changedSnapshots > 0) { $this->datasetVersion?->bumpVersion(); }
+                if ($changedSnapshots > 0 && \App\Service\ClubGp\MutationPublicationService::publish($this->datasetVersion)['cachePublicationPending']) { $io->warning('Snapshots committed; run app:cache:refresh-after-import.'); }
             }
         } catch (\Throwable $exception) {
             if ($this->connection->isTransactionActive()) {

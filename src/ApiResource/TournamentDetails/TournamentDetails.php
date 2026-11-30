@@ -23,6 +23,8 @@ class TournamentDetails
         public string $date,
         public ?string $refereeName,
         public ?string $address,
+        public bool $isGp = false,
+        public ?string $gpSeason = null,
     ) {
     }
 }

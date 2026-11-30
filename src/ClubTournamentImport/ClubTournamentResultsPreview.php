@@ -13,6 +13,8 @@ final readonly class ClubTournamentResultsPreview
         public ParsedClubTournamentResults $results,
         public array $standings,
         public string $hhText,
+        public bool $isGp = false,
+        public ?string $gpSeason = null,
     ) {
     }
 }

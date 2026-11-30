@@ -42,6 +42,7 @@ final class BackfillPfsWaitingRankingsCommand extends Command
         private readonly Connection $connection,
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
+        private readonly ?\App\Service\DatasetVersionService $datasetVersion = null,
     ) {
         parent::__construct();
     }
@@ -198,6 +199,8 @@ final class BackfillPfsWaitingRankingsCommand extends Command
                 $io->warning('Dry-run mode enabled: transaction rolled back.');
             } else {
                 $this->connection->commit();
+                $publication = \App\Service\ClubGp\MutationPublicationService::publish($this->datasetVersion, $summary['insertedW'] + $summary['insertedU'] + $summary['createdPlayers'] > 0);
+                if ($publication['cachePublicationPending']) { $io->warning('Changes committed; run app:cache:refresh-after-import.'); }
             }
         } catch (\Throwable $exception) {
             if ($this->connection->isTransactionActive()) {
