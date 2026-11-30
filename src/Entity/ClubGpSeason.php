@@ -7,7 +7,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name:'club_gp_season')]
 #[ORM\UniqueConstraint(name:'uniq_gp_season_org_year',columns:['organization_id','start_year'])]
 #[ORM\UniqueConstraint(name:'uniq_gp_season_id_org',columns:['id','organization_id'])]
-final class ClubGpSeason
+class ClubGpSeason
 {
     #[ORM\Id, ORM\GeneratedValue, ORM\Column] private ?int $id=null;
     #[ORM\ManyToOne, ORM\JoinColumn(nullable:false,onDelete:'CASCADE')] private Organization $organization;

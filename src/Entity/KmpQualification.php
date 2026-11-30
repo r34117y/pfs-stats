@@ -5,7 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name:'kmp_qualification')]
-final class KmpQualification
+class KmpQualification
 {
     #[ORM\Id, ORM\GeneratedValue, ORM\Column] private ?int $id=null;
     #[ORM\ManyToOne, ORM\JoinColumn(nullable:false,onDelete:'CASCADE')] private Organization $organization;

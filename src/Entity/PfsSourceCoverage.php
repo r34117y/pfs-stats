@@ -5,7 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name:'pfs_source_coverage')]
-final class PfsSourceCoverage
+class PfsSourceCoverage
 {
     #[ORM\Id, ORM\GeneratedValue, ORM\Column] private ?int $id=null;
     #[ORM\ManyToOne, ORM\JoinColumn(nullable:false,onDelete:'CASCADE')] private Organization $organization;
