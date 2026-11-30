@@ -4,7 +4,7 @@
 
 Zaimplementowano osobne GP, oznaczanie w formularzu i CLI, kontrolowany backfill historii, konfigurację i punktację KMP, propozycje drużyn, jawne braki źródeł oraz generator/weryfikator dowodów PFS. Lokalny widok: http://localhost:8081/clubs/4/gp.
 
-Lokalna baza `app` otrzymała dwie migracje i zweryfikowane oznaczenie istniejących GP1/GP2. Widok pokazuje sezon2026–2027,2GP,18 osób. **Halacha w zwykłej bazie pozostaje niezaimportowana** (kontrola COUNT=0); importy odbiorowe wykonano wyłącznie w kopiach. Nie wykonano deployu produkcyjnego.
+Lokalna baza `app` otrzymała dwie migracje i zweryfikowane oznaczenie istniejących GP1/GP2. Widok pokazuje sezon2026–2027,2GP,18 osób. **Halacha w zwykłej bazie pozostaje niezaimportowana** (kontrola COUNT=0); importy odbiorowe wykonano wyłącznie w kopiach. Późniejsze, osobno autoryzowane wdrożenie dokumentuje [raport produkcyjny](production-deployment-report.md).
 
 Pełna historyczna kwalifikacja KMP2026 nie została certyfikowana: nie ustanowiono kompletnego dowodu pokrycia PFS2025. Testy przykładowego kompletnego pokrycia i wyliczeń nie są deklaracją kompletności historii produkcyjnej. Braki pozostają widoczne jako incomplete.
 
@@ -167,3 +167,7 @@ Instrukcja utrzymania, migracji, recovery i rollbacku: [ClubGpKmp.md](../../docu
 ## Aktualizacja przed wdrożeniem — usunięcie kolumny wyjaśnienia
 
 Na żądanie użytkownika usunięto ostatnią kolumnę GP wraz z rozwijanym wyjaśnieniem. Obliczenia i dane API pozostają dostępne. Zaktualizowany browser test sprawdza brak tej kolumny, zgodną liczbę komórek, nawigację klawiaturą po linkach i desktop/mobile. Twig lint i browser GP przeszły; benchmark 100 osób/9 GP/4500 perspektyw także przeszedł. Wcześniejsze wzmianki o szczegółach w wierszu dokumentują pierwotny odbiór przed tą zmianą. Wdrożenie użytkownik autoryzował osobno po implementacji.
+
+## Końcowa zgodność produkcyjna
+
+Wdrożenie ujawniło wymóg niefinalnych klas encji dla eager generowania proxy Doctrine w prod. Poprawkę pięciu encji pokrywa ClubGpDoctrineProxyTest; lokalny i serwerowy produkcyjny warmup przeszły. Po poprawce pełna suite: **305 testów / 6377 asercji**, PASS, bez pominięć i notices. Rzeczywista strona HTTPS została sprawdzona na desktop/mobile; szczegóły w [raporcie wdrożenia](production-deployment-report.md).

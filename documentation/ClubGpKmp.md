@@ -8,7 +8,7 @@ KMP uses exact `2 × best-seven GP + last published club ranking + official PFS 
 
 ## Deployment
 
-Take a normal database backup and review migrations `Version20261130000100` and `Version20261130000200`. After release approval, the existing `bin/deploy-prod.sh` runs migrations; do not use `--no-migrate` for the first GP release. No production deployment was performed during implementation.
+Take a normal database backup and review migrations `Version20261130000100` and `Version20261130000200`. After release approval, the existing `bin/deploy-prod.sh` runs migrations; do not use `--no-migrate` for the first GP release. The subsequent, separately authorized production release is recorded in [the deployment report](../specs/003-club-gp/production-deployment-report.md).
 
 After migrations, classify GP1/GP2 explicitly:
 
