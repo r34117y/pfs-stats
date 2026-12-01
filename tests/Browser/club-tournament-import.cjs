@@ -39,15 +39,13 @@ const assert = require('node:assert/strict');
         const beforeRanking = await (await context.request.get(`/api/ranking?org=${organizationId}`)).json();
         const beforeIds = new Set(beforeList.tournaments.map(tournament => tournament.id));
         const pairInput = page.locator('input[x-ref=resultsInput]');
-        const directory = process.env.CLUB_IMPORT_DIRECTORY;
-        const sourceDirectory = directory ? path.basename(directory) : (process.env.CLUB_IMPORT_SOURCE_DIRECTORY || path.basename(path.dirname(hh)));
-        if (!directory) await page.locator('input[x-model=sourceDirectoryName]').fill(sourceDirectory);
-        const input = directory ? page.locator('input[webkitdirectory]') : pairInput;
+        const input = pairInput;
+        assert.equal(await page.locator('input[x-model=sourceDirectoryName]').count(), 0);
         const preprocessURL = '/api/user/tournament-results/preprocess-club-results';
         const importURL = '/api/user/tournament-results/import-club-results';
         const upload = async files => {
             const response = page.waitForResponse(r => r.url().endsWith(preprocessURL));
-            await input.setInputFiles(directory ? directory : files);
+            await input.setInputFiles(files);
             return response;
         };
         // HH alone cannot distinguish absence from an awarded pause.
@@ -60,7 +58,6 @@ const assert = require('node:assert/strict');
         await modal.waitFor({ state: 'visible' });
         const heading = await modal.locator('h2').innerText();
         assert.ok(heading.startsWith('Blubry'));
-        if (directory) assert.equal(heading, path.basename(directory).replace(/^\d{4}\.?\d{4}_/, ''), 'Directory metadata must override the HH heading');
         assert.ok(await modal.locator('tbody tr').count() > 0);
         const suggestedGp = [hh, standings].some(file => /_GP\d+_/.test(path.basename(file)));
         assert.equal(await modal.locator('#is-gp-preview').isChecked(), suggestedGp);
@@ -93,7 +90,6 @@ const assert = require('node:assert/strict');
         assert.equal((await upload([hh, standings])).status(), 409);
         const multipart = {
             organizationId,
-            sourceDirectory,
             results: { name: 'resultsHH.txt', mimeType: 'text/plain', buffer: fs.readFileSync(hh) },
             standings: { name: 'results.txt', mimeType: 'text/plain', buffer: fs.readFileSync(standings) },
         };
@@ -105,7 +101,7 @@ const assert = require('node:assert/strict');
         if (process.env.CLUB_IMPORT_SCREENSHOT) await page.screenshot({ path: process.env.CLUB_IMPORT_SCREENSHOT, fullPage: true });
         const detail = await page.goto(`/tournaments/${payload.tournamentId}`);
         assert.equal(detail.status(), 200);
-        console.log(JSON.stringify({ status: 'passed', tournamentId: payload.tournamentId, heading, players: payload.playersCount, games: payload.gamesCount, checks: ['login', 'missing final standings', 'preview', 'cancel', 'confirm', 'recent imports', 'duplicate prevention', 'missing file', 'invalid organization', 'permissions', 'tournament page', 'cache publication', 'home ranking updated', ...(directory ? ['directory metadata overrides file heading'] : [])] }));
+        console.log(JSON.stringify({ status: 'passed', tournamentId: payload.tournamentId, heading, players: payload.playersCount, games: payload.gamesCount, checks: ['login', 'missing final standings', 'preview', 'cancel', 'confirm', 'recent imports', 'duplicate prevention', 'missing file', 'invalid organization', 'permissions', 'tournament page', 'cache publication', 'home ranking updated'] }));
     } finally {
         await browser.close();
     }

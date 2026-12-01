@@ -256,29 +256,30 @@ final class ClubTournamentResultsImportTest extends PfsImportDatabaseTestCase
         self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM tournament'));
     }
 
-    public function testMultipartRequiresDirectoryMetadataForBlubry(): void
+    public function testMultipartUsesHhHeadingWithoutDirectoryMetadataForBlubry(): void
     {
         $request = $this->upload();
         $request->request->remove('sourceDirectory');
         $response = $this->processor($request)->process(null, new Post());
-        self::assertSame(400, $response->getStatusCode());
-        self::assertStringContainsString('Katalog turnieju', $response->getContent());
-        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM tournament'));
+        self::assertSame(200, $response->getStatusCode());
+        $row = $this->db->fetchAssociative('SELECT dt,fullname FROM tournament');
+        self::assertSame(20260317, $row['dt']);
+        self::assertSame('Blubry531_Kuczbaj', $row['fullname']);
     }
 
-    public function testMultipartUsesAuthoritativeDirectoryForDateAndNumber(): void
+    public function testMultipartIgnoresDirectoryMetadata(): void
     {
         $request = $this->upload();
         $request->request->set('sourceDirectory', '18032026_Blubry535_Katalog');
         $response = $this->processor($request)->process(null, new Post());
         self::assertSame(200, $response->getStatusCode());
         $row = $this->db->fetchAssociative('SELECT dt,fullname FROM tournament');
-        self::assertSame(20260318, $row['dt']);
-        self::assertSame('Blubry535_Katalog', $row['fullname']);
+        self::assertSame(20260317, $row['dt']);
+        self::assertSame('Blubry531_Kuczbaj', $row['fullname']);
         self::assertSame(409, $this->processor($request)->process(null, new Post())->getStatusCode());
     }
 
-    public function testConsoleUsesDirectoryInsteadOfConflictingHhFilename(): void
+    public function testConsoleUsesHhHeadingInsteadOfDirectory(): void
     {
         $parent = sys_get_temp_dir().'/club-directory-'.bin2hex(random_bytes(5));
         $directory = $parent.'/2505.2026_Blubry540_Klymenia';
@@ -292,7 +293,7 @@ final class ClubTournamentResultsImportTest extends PfsImportDatabaseTestCase
             self::assertSame(0, $this->command()->execute(['path'=>$hh, 'organization-id'=>21]));
             $row = $this->db->fetchAssociative('SELECT dt,fullname FROM tournament');
             self::assertSame(20260525, $row['dt']);
-            self::assertSame('Blubry540_Klymenia', $row['fullname']);
+            self::assertSame('Blubry549_Klymenia', $row['fullname']);
         } finally {
             unlink($hh);unlink($final);rmdir($directory);rmdir($parent);
         }

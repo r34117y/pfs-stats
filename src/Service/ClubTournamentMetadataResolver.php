@@ -16,12 +16,9 @@ final readonly class ClubTournamentMetadataResolver
         return preg_match('/^\d{4}\.?\d{4}_Blubry\d+_/u', $directory) ? $directory : null;
     }
 
-    public function apply(ParsedClubTournamentResults $results, ?string $directory, bool $requireDirectory = false): ParsedClubTournamentResults
+    public function apply(ParsedClubTournamentResults $results, ?string $directory): ParsedClubTournamentResults
     {
         if ($directory === null || trim($directory) === '') {
-            if ($requireDirectory && preg_match('/^Blubry\d+/', $results->name)) {
-                throw new RuntimeException('Wybierz katalog turnieju Blubry albo podaj jego nazwę w polu Katalog turnieju.');
-            }
             return $results;
         }
         $directory = trim($directory);

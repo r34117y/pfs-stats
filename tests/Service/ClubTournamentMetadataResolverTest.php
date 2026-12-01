@@ -32,25 +32,14 @@ final class ClubTournamentMetadataResolverTest extends TestCase
         (new ClubTournamentMetadataResolver())->apply(new ParsedClubTournamentResults('Test',new \DateTimeImmutable(),[]),'31022026_Blubry535_Test');
     }
 
-    public function testBrowserCannotSilentlyFallBackToAConflictingFileHeading(): void
+    public function testBrowserPreviewUsesHhHeadingWithoutDirectory(): void
     {
         $fixture = dirname(__DIR__).'/Fixtures/club_tournament_results/2505.2026_Blubry540_Klymenia';
         $preprocessor = new \App\Service\ClubTournamentResultsPreprocessor(new \App\Service\ClubTournamentResultsFileDecoder(), new \App\Service\ClubTournamentResultsParser(), new \App\Service\ClubTournamentStandingsBuilder());
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Katalog turnieju');
-        $preprocessor->preprocess(file_get_contents($fixture.'HH.txt'), file_get_contents($fixture.'.txt'));
+        $preview = $preprocessor->preprocess(file_get_contents($fixture.'HH.txt'), file_get_contents($fixture.'.txt'));
+        self::assertSame('Blubry549_Klymenia', $preview->results->name);
+        self::assertSame(20260525, $preview->results->getDateCode());
+        self::assertNull($preview->results->sourceDirectory);
     }
 
-    public function testBrowserPreviewUsesTheSameDirectoryMetadata(): void
-    {
-        $fixture = dirname(__DIR__).'/Fixtures/club_tournament_results/2505.2026_Blubry540_Klymenia';
-        $preprocessor = new \App\Service\ClubTournamentResultsPreprocessor(
-            new \App\Service\ClubTournamentResultsFileDecoder(),
-            new \App\Service\ClubTournamentResultsParser(),
-            new \App\Service\ClubTournamentStandingsBuilder(),
-        );
-        $preview = $preprocessor->preprocess(file_get_contents($fixture.'HH.txt'), file_get_contents($fixture.'.txt'), '2505.2026_Blubry540_Klymenia');
-        self::assertSame('Blubry540_Klymenia', $preview->results->name);
-        self::assertSame(20260525, $preview->results->getDateCode());
-    }
 }

@@ -13,7 +13,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await page.goto(`/clubs/${org}/gp`);await page.getByRole('heading',{name:'Grand Prix klubu',exact:true}).waitFor();await page.locator('tbody tr').first().waitFor();
   const primed=await get(`/api/clubs/${org}/gp`);assert.equal((await primed.json()).tournaments.length,2);assert.match(primed.headers()['cache-control'],/must-revalidate/);checked('public GP with primed cache');
   await page.goto('/login');await page.locator('#input-email').fill(auth.email);await page.locator('#input-password').fill(auth.password);await Promise.all([page.waitForURL(u=>!u.pathname.endsWith('/login')),page.locator('button[type=submit]').click()]);
-  await page.goto('/user/tournament-results/add');await page.locator('select[x-model=selectedOrganizationId]').selectOption(String(org));await page.locator('input[x-model=sourceDirectoryName]').fill(dir);
+  await page.goto('/user/tournament-results/add');await page.locator('select[x-model=selectedOrganizationId]').selectOption(String(org));
   const input=page.locator('input[x-ref=resultsInput]'),previewURL='/api/user/tournament-results/preprocess-club-results';
   const upload=async files=>{const response=page.waitForResponse(r=>r.url().endsWith(previewURL));await input.setInputFiles(files);const r=await response;assert.equal(r.status(),200,await r.text());await page.locator('.modal.is-active').waitFor();};
   // Real source files, reversed selection order; default regex and fresh preview after a manual override.
