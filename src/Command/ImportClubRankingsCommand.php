@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Service\ClubTournamentRankingImportService;
+use App\Service\ClubTournamentRankingCalculator;
 use App\Service\DatasetVersionService;
-use App\ClubTournamentImport\ClubTournamentRankingUnavailable;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -17,13 +16,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-#[AsCommand(name: 'app:clubs:rankings:import', description: 'Import published club ranking snapshots for existing tournaments in an explicit date range.')]
+#[AsCommand(name: 'app:clubs:rankings:import', description: 'Calculate club ranking snapshots from local games for an explicit date range.')]
 final class ImportClubRankingsCommand extends Command
 {
     public function __construct(
         #[Autowire(service: 'doctrine.dbal.default_connection')]
         private readonly Connection $connection,
-        private readonly ClubTournamentRankingImportService $importer,
+        private readonly ClubTournamentRankingCalculator $calculator,
         private readonly DatasetVersionService $datasetVersion,
     ) {
         parent::__construct();
@@ -34,8 +33,7 @@ final class ImportClubRankingsCommand extends Command
         $this->addArgument('organization-id', InputArgument::REQUIRED)
             ->addOption('from', null, InputOption::VALUE_REQUIRED, 'First tournament date, YYYY-MM-DD (required).')
             ->addOption('to', null, InputOption::VALUE_REQUIRED, 'Last tournament date, YYYY-MM-DD (required).')
-            ->addOption('skip-unpublished', null, InputOption::VALUE_NONE, 'Explicitly skip unavailable ranking sources.')
-            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Fetch and validate all rankings without database writes.');
+            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Calculate all rankings without database writes.');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -53,40 +51,21 @@ final class ImportClubRankingsCommand extends Command
             if ($tournaments === []) {
                 throw new \RuntimeException('No tournaments in the requested organization/date range.');
             }
-            $snapshots = [];
-            foreach ($tournaments as $tournament) {
-                try {
-                    $snapshot = $this->importer->fetchSnapshot($org, (int) $tournament['dt']);
-                } catch (ClubTournamentRankingUnavailable $exception) {
-                    if (!$input->getOption('skip-unpublished')) {
-                        throw $exception;
+            $inserted = $this->connection->transactional(function () use ($org, $tournaments, $input, $io): int {
+                $this->connection->executeStatement('SELECT pg_advisory_xact_lock(73673, ?)', [$org]);
+                $changed = 0;
+                foreach ($tournaments as $tournament) {
+                    $rows = $this->calculator->calculate($org, (int) $tournament['id']);
+                    $io->writeln(sprintf('Calculated %s: %d ranking rows.', $tournament['name'], count($rows)));
+                    if (!$input->getOption('dry-run')) {
+                        $changed += (int) $this->calculator->store($org, (int) $tournament['id'], $rows);
                     }
-                    $io->warning(sprintf('Skipped %s: %s', $tournament['name'], $exception->getMessage()));
-                    continue;
                 }
-                if ($snapshot === null) {
-                    throw new \RuntimeException('No published ranking source configured for this organization.');
-                }
-                $this->importer->validateSnapshot($snapshot, $org, (int) $tournament['id']);
-                $snapshots[] = [$tournament, $snapshot];
-                $io->writeln(sprintf('Validated %s: %d ranking rows (%s).', $tournament['name'], count($snapshot->rows), $snapshot->hasGameCounts() ? 'complete' : 'game counts unavailable'));
-            }
-            if ($snapshots === []) {
-                throw new \RuntimeException('No complete published ranking snapshots were found.');
-            }
-            if ($input->getOption('dry-run')) {
-                $io->success(sprintf('Validated %d snapshots; no database writes.', count($snapshots)));
-                return Command::SUCCESS;
-            }
-            $inserted = $this->connection->transactional(function () use ($org, $snapshots): int {
-                $inserted = 0;
-                foreach ($snapshots as [$tournament, $snapshot]) {
-                    $inserted += $this->importer->store($snapshot, $org, (int) $tournament['id']);
-                }
-                return $inserted;
+                return $changed;
             });
+
         } catch (\Throwable $exception) {
-            $io->error('Could not import club rankings: '.$exception->getMessage());
+            $io->error('Could not calculate club rankings: '.$exception->getMessage());
             return Command::FAILURE;
         }
         if ($inserted > 0) {
@@ -96,7 +75,7 @@ final class ImportClubRankingsCommand extends Command
                 $io->warning('Rankings are saved; cache publication failed. Run app:cache:refresh-after-import. '.$exception->getMessage());
             }
         }
-        $io->success(sprintf('Processed %d snapshots, inserted %d ranking rows.', count($snapshots), $inserted));
+        $io->success(sprintf('Processed %d snapshots, changed %d%s.', count($tournaments), $inserted, $input->getOption('dry-run') ? '; no database writes' : ''));
         return Command::SUCCESS;
     }
 

@@ -36,7 +36,7 @@ const assert = require('node:assert/strict');
         const organization = page.locator('select[x-model=selectedOrganizationId]');
         await organization.selectOption(organizationId);
         const beforeList = await (await context.request.get(`/api/tournaments?org=${organizationId}`)).json();
-        const beforeRanking = await (await context.request.get(`/api/ranking?org=${organizationId}`)).json();
+        await context.request.get(`/api/ranking?org=${organizationId}`);
         const beforeIds = new Set(beforeList.tournaments.map(tournament => tournament.id));
         const pairInput = page.locator('input[x-ref=resultsInput]');
         const input = pairInput;
@@ -75,16 +75,10 @@ const assert = require('node:assert/strict');
         assert.ok(afterList.tournaments.some(tournament => tournament.id === payload.tournamentId), 'Import must invalidate the primed tournament list cache');
         assert.equal(payload.legacyTournamentId, undefined);
         const homeRanking = await (await context.request.get(`/api/ranking?org=${organizationId}`)).json();
-        if (payload.rankingRowsCount > 0) {
-            assert.equal(homeRanking.lastTournamentId, payload.tournamentId, 'Home page ranking must reference the published imported ranking');
-        } else {
-            assert.ok(payload.rankingWarning);
-            assert.equal(homeRanking.lastTournamentId, beforeRanking.lastTournamentId);
-            const values = rows => rows.map(({ '@id': technicalId, ...row }) => row);
-            assert.deepEqual(values(homeRanking.rows), values(beforeRanking.rows));
-        }
+        assert.equal(homeRanking.lastTournamentId, payload.tournamentId, 'Home page must reference the locally calculated ranking');
+        assert.equal(payload.rankingWarning, null);
         assert.equal(payload.isGp, suggestedGp);
-        assert.ok(homeRanking.rows.length > 0);
+        assert.equal(homeRanking.rows.length, payload.rankingRowsCount);
         await page.locator('.message.is-success:visible').waitFor();
         await page.getByRole('link', { name: heading, exact: true }).waitFor();
         assert.equal((await upload([hh, standings])).status(), 409);

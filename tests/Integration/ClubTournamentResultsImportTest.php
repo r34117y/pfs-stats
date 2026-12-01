@@ -40,10 +40,10 @@ final class ClubTournamentResultsImportTest extends PfsImportDatabaseTestCase
         return dirname(__DIR__, 2).'/blubry_wyniki/17032026_Blubry531_KuczbajHH.txt';
     }
 
-    private function service(?\App\Service\ClubTournamentRankingImportService $rankingImport = null): ClubTournamentResultsImportService
+    private function service(?\App\Service\ClubTournamentRankingCalculator $rankingCalculator = null): ClubTournamentResultsImportService
     {
         $normalizer = new PfsNameNormalizer();
-        return new ClubTournamentResultsImportService($this->db, $normalizer, new ClubTournamentStandingsBuilder(), new ClubTournamentExistingTournamentFinder($this->db), new PlayerCatalogService($this->db, $normalizer), $rankingImport);
+        return new ClubTournamentResultsImportService($this->db, $normalizer, new ClubTournamentStandingsBuilder(), new ClubTournamentExistingTournamentFinder($this->db), new PlayerCatalogService($this->db, $normalizer), $rankingCalculator);
     }
 
     private function command(?DatasetVersionService $datasetVersion = null): CommandTester
@@ -67,7 +67,7 @@ final class ClubTournamentResultsImportTest extends PfsImportDatabaseTestCase
         self::assertStringContainsString('already exists', $tester->getDisplay());
         self::assertSame($published, $this->datasetVersion()->getVersion());
         self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM tournament'));
-        self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM text_resource'));
+        self::assertSame(2, (int) $this->db->fetchOne('SELECT COUNT(*) FROM text_resource'));
     }
 
     public function testReusesGlobalPlayerAndLinksOrganization(): void
@@ -95,7 +95,7 @@ final class ClubTournamentResultsImportTest extends PfsImportDatabaseTestCase
         self::assertSame(1, $standing['gdraw']);
         self::assertEquals(203.333, $standing['points']);
         self::assertSame(2, (int) $this->db->fetchOne('SELECT COUNT(*) FROM tournament_game WHERE player1_id=?', [$standing['player_id']]));
-        $audit = json_decode($this->db->fetchOne('SELECT data FROM text_resource'), true, flags: JSON_THROW_ON_ERROR);
+        $audit = json_decode($this->db->fetchOne('SELECT data FROM text_resource WHERE resource_type=9002'), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame([['playerId' => $standing['player_id'], 'count' => 1]], $audit['byesWithoutKnownRound']);
         self::assertSame($result->tournamentId, $audit['tournamentDbId']);
     }
@@ -142,65 +142,52 @@ final class ClubTournamentResultsImportTest extends PfsImportDatabaseTestCase
         );
     }
 
-    public function testPublishedRankingMakesTournamentLatestButInsufficientGamesAreExcluded(): void
+    public function testLocalRankingMakesTournamentLatestEvenIfNobodyHasTenGames(): void
     {
-        $this->db->update('organization', ['code'=>'BLUBRY'], ['id'=>21]);
-        $importer = new \App\Service\ClubTournamentRankingImportService($this->db, new \App\Service\ClubTournamentRankingParser(), fn () => $this->rankingHtml());
-        $result = $this->service($importer)->import($this->parsedFixture(), 21);
-        self::assertSame(2, $result->rankingRowsCount);
+        $this->db->update('organization', ['code' => 'BLUBRY'], ['id' => 21]);
+        $result = $this->service()->import($this->parsedFixture(), 21);
+        self::assertSame(0, $result->rankingRowsCount);
         self::assertNull($result->rankingWarning);
         $ranking = (new \App\Service\Ranking\RankingServicePostgres($this->db, new \App\Service\RankingSnapshot\RankingSnapshotServicePostgres($this->db)))->getRanking(21);
         self::assertSame($result->tournamentId, $ranking->lastTournamentId);
         self::assertSame('Blubry531_Kuczbaj', $ranking->lastTournamentName);
-        // A single fixture event provides fewer than ten counted games per player.
         self::assertSame([], $ranking->rows);
-        self::assertSame(163.70, (float) $this->db->fetchOne('SELECT MAX(rank) FROM ranking'));
-        $snapshot = $importer->fetchSnapshot(21, 20260317);
-        self::assertSame(0, $importer->store($snapshot, 21, $result->tournamentId));
-        self::assertSame(2, (int) $this->db->fetchOne('SELECT COUNT(*) FROM ranking'));
+        self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM text_resource WHERE resource_type=9006'));
     }
 
-    public function testRankingIdentityFailureRollsBackTournamentAndGames(): void
+    public function testImportStoresEligibleRankingTogetherWithGpAndResults(): void
     {
-        $this->db->update('organization', ['code'=>'BLUBRY'], ['id'=>21]);
-        $importer = new \App\Service\ClubTournamentRankingImportService($this->db, new \App\Service\ClubTournamentRankingParser(), fn () => $this->rankingHtml('Unknown Player'));
+        $this->db->update('organization', ['code' => 'BLUBRY'], ['id' => 21]);
+        $source = $this->parsedFixture();
+        foreach (['2026-03-03', '2026-03-10'] as $date) {
+            $this->service()->import(new \App\ClubTournamentImport\ParsedClubTournamentResults('History '.$date, new \DateTimeImmutable($date), $source->players), 21);
+        }
+        $result = $this->service()->import($source, 21, true);
+        self::assertTrue($result->isGp);
+        self::assertGreaterThan(0, $result->rankingRowsCount);
+        self::assertNull($result->rankingWarning);
+        $ranking = (new \App\Service\Ranking\RankingServicePostgres($this->db, new \App\Service\RankingSnapshot\RankingSnapshotServicePostgres($this->db)))->getRanking(21);
+        self::assertSame($result->tournamentId, $ranking->lastTournamentId);
+        self::assertCount($result->rankingRowsCount, $ranking->rows);
+        $audit = json_decode($this->db->fetchOne('SELECT data FROM text_resource WHERE resource_type=9002 ORDER BY id DESC LIMIT 1'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame($result->rankingRowsCount, $audit['rankingRowsCount']);
+    }
+
+    public function testRankingFailureRollsBackPlayersTournamentGamesAndGp(): void
+    {
+        $this->db->executeStatement("CREATE FUNCTION pg_temp.reject_club_ranking() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.resource_type=9006 THEN RAISE EXCEPTION 'ranking calculation persistence failed'; END IF; RETURN NEW; END $$");
+        $this->db->executeStatement('CREATE TRIGGER reject_club_ranking BEFORE INSERT ON text_resource FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_club_ranking()');
         try {
-            $this->service($importer)->import($this->parsedFixture(), 21);
-            self::fail('Unknown identity must fail.');
-        } catch (\RuntimeException $exception) {
-            self::assertStringContainsString('Unknown Player', $exception->getMessage());
+            $this->service()->import($this->parsedFixture(), 21, true);
+            self::fail('Ranking persistence must fail.');
+        } catch (\Doctrine\DBAL\Exception $exception) {
+            self::assertStringContainsString('ranking calculation persistence failed', $exception->getMessage());
+        } finally {
+            $this->db->executeStatement('DROP TRIGGER reject_club_ranking ON text_resource');
         }
-        foreach (['player','tournament','tournament_result','tournament_game','ranking','text_resource'] as $table) {
-            self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM '.$table));
+        foreach (['player', 'player_organization', 'tournament', 'tournament_result', 'tournament_game', 'ranking', 'text_resource', 'club_gp_season'] as $table) {
+            self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM '.$table), $table);
         }
-    }
-
-    public function testUnknownGameCountsRetainRankingValuesWithoutInventingCounts(): void
-    {
-        $this->db->update('organization', ['code'=>'BLUBRY'], ['id'=>21]);
-        $importer = new \App\Service\ClubTournamentRankingImportService($this->db, new \App\Service\ClubTournamentRankingParser(), fn () => str_replace('<td>60', '<td>0', $this->rankingHtml()));
-        $result = $this->service($importer)->import($this->parsedFixture(), 21);
-        self::assertSame(2, $result->rankingRowsCount);
-        self::assertStringContainsString('liczby partii', $result->rankingWarning);
-        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM ranking'));
-        self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM tournament'));
-    }
-
-    public function testRankingBackfillValidatesRangeAndIsIdempotent(): void
-    {
-        $this->db->update('organization', ['code'=>'BLUBRY'], ['id'=>21]);
-        $this->service()->import($this->parsedFixture(), 21);
-        $importer = new \App\Service\ClubTournamentRankingImportService($this->db, new \App\Service\ClubTournamentRankingParser(), fn () => $this->rankingHtml());
-        $command = new CommandTester(new \App\Command\ImportClubRankingsCommand($this->db, $importer, $this->datasetVersion()));
-        $arguments = ['organization-id'=>21, '--from'=>'2026-03-17', '--to'=>'2026-03-17'];
-        self::assertSame(0, $command->execute($arguments + ['--dry-run'=>true]));
-        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM ranking'));
-        self::assertSame(0, $command->execute($arguments));
-        $version = $this->datasetVersion()->getVersion();
-        self::assertSame(2, (int) $this->db->fetchOne('SELECT COUNT(*) FROM ranking'));
-        self::assertSame(0, $command->execute($arguments));
-        self::assertSame($version, $this->datasetVersion()->getVersion());
-        self::assertSame(2, $command->execute(['organization-id'=>21, '--from'=>'2026-02-30', '--to'=>'2026-03-17']));
     }
 
     public function testKlymeniaSourceDateCorrectionIsExplicitlyBoundToItsLocalDate(): void

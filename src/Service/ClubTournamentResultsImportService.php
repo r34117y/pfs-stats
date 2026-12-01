@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\ClubTournamentImport\ClubTournamentImportResult;
-use App\ClubTournamentImport\ClubTournamentRankingUnavailable;
 use App\ClubTournamentImport\ParsedClubGame;
 use App\ClubTournamentImport\ParsedClubPlayer;
 use App\ClubTournamentImport\ParsedClubTournamentResults;
@@ -30,7 +29,7 @@ final readonly class ClubTournamentResultsImportService
         private ClubTournamentStandingsBuilder $standingsBuilder,
         private ClubTournamentExistingTournamentFinder $existingTournamentFinder,
         private PlayerCatalogService $playerCatalogService,
-        private ?ClubTournamentRankingImportService $rankingImport = null,
+        private ?ClubTournamentRankingCalculator $rankingCalculator = null,
     ) {
     }
 
@@ -59,19 +58,7 @@ final readonly class ClubTournamentResultsImportService
             throw new ConflictHttpException(sprintf('Tournament already exists with id %d.', $existingTournamentId));
         }
 
-        $rankingWarning = null;
-        try {
-            $rankingSnapshot = $this->rankingImport?->fetchSnapshot($organizationId, $dateCode);
-        } catch (ClubTournamentRankingUnavailable) {
-            $rankingSnapshot = null;
-            $rankingWarning = 'Wyniki są zapisane, ale pełny ranking po tym turnieju nie jest jeszcze dostępny. Strona główna pokazuje ostatni dostępny ranking.';
-        }
-
-        if ($rankingSnapshot !== null && !$rankingSnapshot->hasGameCounts()) {
-            $rankingWarning = 'Źródło udostępnia ranking i pozycje bez liczby partii. Brakujące liczby partii są oznaczone kreską.';
-        }
-
-        return $this->connection->transactional(function (Connection $connection) use ($results, $organizationId, $dateCode, $fullname, $rankingSnapshot, $rankingWarning, $isGp): ClubTournamentImportResult {
+        return $this->connection->transactional(function (Connection $connection) use ($results, $organizationId, $dateCode, $fullname, $isGp): ClubTournamentImportResult {
             $gpRepository = new \App\Repository\ClubGpSeasonRepository($connection);
             $gpRepository->lock($organizationId);
             if ($this->existingTournamentFinder->findExistingTournamentId($organizationId, $dateCode, $results->name) !== null) {
@@ -171,9 +158,7 @@ final readonly class ClubTournamentResultsImportService
                 ]);
             }
 
-            if ($rankingSnapshot !== null) {
-                $this->rankingImport->store($rankingSnapshot, $organizationId, $tournamentId);
-            }
+            $rankingRowsCount = ($this->rankingCalculator ?? new ClubTournamentRankingCalculator($connection))->recalculateFromTournament($organizationId, $tournamentId);
 
             $connection->insert('text_resource', [
                 'organization_id' => $organizationId,
@@ -183,8 +168,8 @@ final readonly class ClubTournamentResultsImportService
                     'sourceDirectory' => $results->sourceDirectory,
                     'isGp' => $isGp,
                     'gpSeason' => $isGp ? (new \App\Service\ClubGp\GpSeasonResolver())->resolve($dateCode) : null,
-                    'rankingRowsCount' => count($rankingSnapshot?->rows ?? []),
-                    'rankingWarning' => $rankingWarning,
+                    'rankingRowsCount' => $rankingRowsCount,
+                    'rankingWarning' => null,
                     'byesWithoutKnownRound' => $this->byesWithoutKnownRound($playersByPosition),
                     'createdPlayerIds' => array_values(array_unique($createdPlayerIds)),
                     'linkedPlayerIds' => array_values(array_unique($linkedPlayerIds)),
@@ -198,8 +183,8 @@ final readonly class ClubTournamentResultsImportService
                 gamesCount: $gamesCount,
                 createdPlayerIds: array_values(array_unique($createdPlayerIds)),
                 linkedPlayerIds: array_values(array_unique($linkedPlayerIds)),
-                rankingRowsCount: count($rankingSnapshot?->rows ?? []),
-                rankingWarning: $rankingWarning,
+                rankingRowsCount: $rankingRowsCount,
+                rankingWarning: null,
                 isGp: $isGp,
                 gpSeason: $isGp ? (new \App\Service\ClubGp\GpSeasonResolver())->resolve($dateCode) : null,
             );

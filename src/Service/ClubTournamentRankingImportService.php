@@ -36,8 +36,7 @@ final readonly class ClubTournamentRankingImportService
         if ($this->fetcher !== null) {
             $html = ($this->fetcher)($url);
         } else {
-            $context = stream_context_create(['http' => ['timeout' => 20, 'header' => "User-Agent: scrabble-stats-api/1.0\r\n"]]);
-            $html = @file_get_contents($url, false, $context);
+            throw new RuntimeException('External club ranking downloads are disabled. Calculate rankings from local tournament data.');
         }
         if (!is_string($html) || $html === '') {
             throw new ClubTournamentRankingUnavailable('Could not fetch the published club ranking: '.$url);

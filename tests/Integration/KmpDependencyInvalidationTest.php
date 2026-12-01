@@ -23,12 +23,14 @@ final class KmpDependencyInvalidationTest extends ClubGpDatabaseTestCase
         $cmd=new CommandTester(new \App\Command\BackfillClubGpCommand(new \App\Service\ClubGp\GpHistoryBackfillService($this->db),$version,dirname(__DIR__,2)));self::assertSame(0,$cmd->execute(['organization-id'=>21]));$gp=$get();self::assertSame(130,array_sum(array_column($gp['rows'],'gpPoints')));self::assertSame('incomplete',$gp['completeness']['status']);
         $last=$version->getVersion();self::assertSame(0,$cmd->execute(['organization-id'=>21]));self::assertSame($last,$version->getVersion());
     }
-    public function testPublishedRankingBackfillRefreshesCachedClubComponent():void
+    public function testCalculatedRankingBackfillRefreshesCachedClubComponent():void
     {
         $this->db->update('organization',['code'=>'BLUBRY'],['id'=>21]);$this->db->insert('player',['id'=>10,'name_show'=>'Main Player','name_alph'=>'Player Main']);$this->db->insert('player_organization',['player_id'=>10,'organization_id'=>21]);$this->db->insert('tournament',['id'=>100,'organization_id'=>21,'dt'=>20260102,'fullname'=>'Published source']);
         $pool=new ArrayAdapter();$version=new DatasetVersionService($pool);$cache=new DatasetCache($pool,$version);$reader=new ClubPublishedRankingReader($this->db);$get=fn()=>$cache->get('club-component',fn()=>$reader->read(21,'2026-01-02'));self::assertNull($get()['snapshot']);
-        $html='<html><body><h2><a href="ktour.php?t=202601020">Source</a></h2><table><tr><td>1</td><td><a href="zindex.php?p=1">Main Player</a></td><td>120.00</td><td>1</td></tr><tr id="sum"><td>Total</td></tr></table></body></html>';
-        $importer=new \App\Service\ClubTournamentRankingImportService($this->db,new \App\Service\ClubTournamentRankingParser(),static fn($url)=>$html);$command=new CommandTester(new \App\Command\ImportClubRankingsCommand($this->db,$importer,$version));self::assertSame(0,$command->execute(['organization-id'=>21,'--from'=>'2026-01-02','--to'=>'2026-01-02']),$command->getDisplay());self::assertEquals('120',$get()['values'][10]);$last=$version->getVersion();self::assertSame(0,$command->execute(['organization-id'=>21,'--from'=>'2026-01-02','--to'=>'2026-01-02']));self::assertSame($last,$version->getVersion());
+        $this->db->insert('player',['id'=>11,'name_show'=>'Opponent','name_alph'=>'Opponent']);
+        $this->db->insert('tournament_result',['organization_id'=>21,'tournament_id'=>100,'player_id'=>10,'place'=>1,'trank'=>120,'games'=>10]);
+        for($i=1;$i<=10;$i++){$this->db->insert('tournament_game',['organization_id'=>21,'tournament_id'=>100,'player1_id'=>10,'player2_id'=>11,'round_no'=>$i,'result1'=>350,'result2'=>300,'ranko'=>70]);}
+        $calculator=new \App\Service\ClubTournamentRankingCalculator($this->db);$command=new CommandTester(new \App\Command\ImportClubRankingsCommand($this->db,$calculator,$version));self::assertSame(0,$command->execute(['organization-id'=>21,'--from'=>'2026-01-02','--to'=>'2026-01-02']),$command->getDisplay());self::assertEquals('120',$get()['values'][10]);$last=$version->getVersion();self::assertSame(0,$command->execute(['organization-id'=>21,'--from'=>'2026-01-02','--to'=>'2026-01-02']));self::assertSame($last,$version->getVersion());
     }
     public function testPfsHttpCallbackInvalidatesCachedCoverageImmediatelyAfterCommit():void
     {

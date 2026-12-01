@@ -32,6 +32,17 @@ final readonly class BlubryRankingGameCountService
         if ($this->connection->fetchOne('SELECT code FROM organization WHERE id=?', [$organizationId]) !== 'BLUBRY') {
             return null;
         }
+        return array_map(static fn (array $stats): int => $stats['games'], $this->statisticsAfterTournament($organizationId, $tournamentId, $playerIds));
+    }
+
+    /**
+     * Uses the same tournament selection for ranking values and game counts.
+     * Scalps are reconstructed exactly from the recorded opponent rank and result.
+     * @param list<int|string>|null $playerIds Null includes all club profiles.
+     * @return array<int,array{games:int,scalps:int}>
+     */
+    public function statisticsAfterTournament(int $organizationId, int $tournamentId, ?array $playerIds = null): array
+    {
         $dateCode = $this->connection->fetchOne('SELECT dt FROM tournament WHERE organization_id=? AND id=?', [$organizationId, $tournamentId]);
         $date = DateTimeImmutable::createFromFormat('!Ymd', (string) $dateCode);
         if (!$date) {
@@ -40,10 +51,11 @@ final readonly class BlubryRankingGameCountService
         $month = $date->modify('first day of this month')->modify('-6 months');
         $cutoff = $month->setDate((int) $month->format('Y'), (int) $month->format('m'), min((int) $date->format('d'), (int) $month->format('t')));
         $canonicalIds = $this->canonicalIds($organizationId);
-        $counts = array_fill_keys(array_map('intval', $playerIds), 0);
+        $counts = array_fill_keys(array_map('intval', $playerIds ?? array_values(array_unique($canonicalIds))), ['games' => 0, 'scalps' => 0]);
         $histories = [];
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT t.id,t.dt,g.player1_id,COUNT(*) AS games,tr.trank AS performance
+            'SELECT t.id,t.dt,g.player1_id,COUNT(*) AS games,tr.trank AS performance,
+                    SUM(g.ranko + CASE WHEN g.result1>g.result2 THEN 50 WHEN g.result1<g.result2 THEN -50 ELSE 0 END) AS scalps
              FROM tournament_game g
              JOIN tournament t ON t.id=g.tournament_id AND t.organization_id=g.organization_id
              JOIN tournament_result tr ON tr.tournament_id=t.id AND tr.organization_id=t.organization_id AND tr.player_id=g.player1_id
@@ -79,11 +91,12 @@ final readonly class BlubryRankingGameCountService
                 <=> [(float) $a['performance'], (int) $a['dt'], (int) $a['id']]
             );
             foreach ($history as $record) {
-                $candidate = $counts[$playerId] + (int) $record['games'];
+                $candidate = $counts[$playerId]['games'] + (int) $record['games'];
                 if ($candidate > self::MAX_GAMES) {
                     break;
                 }
-                $counts[$playerId] = $candidate;
+                $counts[$playerId]['games'] = $candidate;
+                $counts[$playerId]['scalps'] += (int) $record['scalps'];
             }
         }
 
@@ -99,8 +112,9 @@ final readonly class BlubryRankingGameCountService
             $idsByName[$row['name_show']][] = (int) $row['id'];
         }
         $mapping = [];
+        $isBlubry = $this->connection->fetchOne('SELECT code FROM organization WHERE id=?', [$organizationId]) === 'BLUBRY';
         foreach ($catalog as $row) {
-            $canonicalName = self::ALIASES[$row['name_show']] ?? null;
+            $canonicalName = $isBlubry ? (self::ALIASES[$row['name_show']] ?? null) : null;
             $targets = $canonicalName !== null ? ($idsByName[$canonicalName] ?? [(int) $row['id']]) : [(int) $row['id']];
             if (count($targets) !== 1) {
                 throw new LogicException('Ambiguous Blubry ranking identity: '.$row['name_show']);

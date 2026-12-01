@@ -55,17 +55,19 @@ All 38 source tournaments preceding `24112026_Blubry566_GP3_Halacha` are present
 
 The previous data for the corrected standings and starting-player fields is backed up locally under `var/club-import/`. Temporary browser tournaments and the temporary administrator account were removed after verification.
 
-## Ranking values and consecutive comparisons
+## Locally calculated rankings
 
-Blubry imports fetch the post-tournament list from `https://scrabble.stats.org.pl/blubry/karank.php?t=YYYYMMDD0&r=f`. Ranking values, positions, player identities, page completeness, and the requested source date are validated before writing. Source HTML, URL, SHA-256, and resolved rows are retained.
+Every club HH import calculates the post-tournament ranking from local tournament games, including the newly imported event. No external ranking page is downloaded. The tournament, GP assignment, games, standings and calculated ranking are committed in one transaction. Calculation or persistence errors roll back the entire import; there is no “ranking not yet published” warning.
 
-A source game count of zero means that the page does not supply the count. It does **not** invalidate the supplied ranking values and positions. Complete lists are stored in `ranking` as `rtype=f`, with audit type 9004. Lists with missing game counts are stored separately in `text_resource` type 9006, with JSON `games: null`. They are available for ranking comparisons and navigation; the original unknown counts remain null in the source audit. For Blubry, the API and browser calculate game counts from imported HH game records using the rules below. When a complete list later becomes available, it takes precedence.
+The ranking uses the inclusive six-calendar-month window ending on the reference tournament (with month-end clamping), a minimum of 10 counted games, and a maximum of 60. Whole tournaments are ordered by achieved ranking, highest first; lowest-performing tournaments are removed until the total is at most 60. No tournament is split or skipped to fill remaining places. Equal tournament performances use date and ID, newest first. Later events, including those later on the same day, are excluded.
 
-Tournament results and either kind of ranking data are stored in one transaction. Unknown identities or conflicting existing values abort the transaction. If the source cannot be fetched at all, results may be saved with an explicit warning. New player profiles receive slugs so that the ranking API can display them.
+Count player-perspective games with an opponent and recorded opponent ranking. Byes, absences and 400:0 / 0:400 forfeits do not contribute. A game's scalp is its recorded opponent ranking plus 50 for a win, minus 50 for a loss, or unchanged for a draw. Sum the exact integer scalps of selected games and divide by their count; round the final ranking to two decimal places. Confirmed Blubry profile aliases are merged, and duplicate appearances under two profiles in one event fail rather than double count. Inactive club members remain eligible while they meet the window/minimum rules.
 
-The ranking service compares with the **immediately preceding tournament** in chronological `(dt,id)` order. It does not skip an unchanged ranking and does not accumulate changes across a missing snapshot. If the preceding values are absent, rank and position changes remain null. The API exposes `comparisonTournamentId`, `comparisonTournamentName`, `comparisonAvailable`, and `gameCountsAvailable`; the page names the actual comparison tournament.
+Calculated rows are stored in `ranking` as `rtype=f`. Audit type 9006 records `calculation=club-six-months-v1`, the rows, known game counts and calculation time. A marker is stored even for a legitimately empty list so navigation advances to the imported tournament. Historical source snapshots remain readable; their source audits are retained. The legacy external adapter can only process explicitly supplied fixtures and cannot download pages.
 
-For existing tournaments, validate and then import the missing values:
+An out-of-order import recalculates the imported event and every later ranking in the same club, in the same transaction. The API continues to compare the immediately preceding chronological tournament; it does not skip unchanged lists or accumulate changes across missing snapshots. Publishing the dataset cache version after commit updates the home page and GP/KMP reads.
+
+The existing maintenance command now also uses only local data. Review a dry run before recalculating a historical range:
 
 ```bash
 php bin/console app:clubs:rankings:import 4 \
@@ -74,23 +76,7 @@ php bin/console app:clubs:rankings:import 4 \
   --from=2026-02-24 --to=2026-11-17
 ```
 
-All validated snapshots are stored in one transaction. Identical snapshots are a no-op, including cache publication. `--skip-unpublished` explicitly permits skipping unavailable source pages; it is not needed merely because a source omits game counts. The upper bound excludes Halacha on 2026-11-24.
-
-The directory date for Klymenia remains 2026-05-25. The old source lists that event under 2026-05-26, so the source URL lookup uses that explicit alias without changing the authoritative directory date or number 540.
-
-The corpus has six lists with complete game counts (140 rows) and 32 lists with ranking values and unknown counts (726 rows). Sanidyn (17 November) compares to Amsonia (10 November): Jakub Błażejewski changes from 161.00 to 163.70, or +2.70; Adam Grzelec remains at 156.03, or zero change. Their previous September-based changes were misleading.
-
-`tests/Browser/club-ranking-comparison.cjs` verifies the actual home page, displayed changes, previous/next navigation to Amsonia, calculated game counts, and absence of the removed messages. Integration tests cover missing predecessors, unchanged consecutive snapshots, partial source data, and authoritative directory metadata in console and multipart imports.
-
-### Blubry ranking game counts
-
-Blubry ranking eligibility requires at least **10 counted games**. Players with 0–9 games are omitted from both current and historical rankings. Remaining positions are numbered consecutively, and position changes compare the eligible lists for both tournaments. Eligibility filtering does not modify imported source snapshots.
-
-The displayed count uses the six calendar months ending on the selected tournament, including the boundary date (clamped to the last day of the month). Following the PFS selection rule, whole tournaments are ordered by achieved tournament ranking, highest first; the lowest-performing tournaments are discarded until the total is at most 60. No tournament is split or skipped to fill unused places. Ties use date and tournament ID, newest first. Later tournaments, including those later on the same date, are excluded.
-
-Count actual player-perspective HH games with an opponent and ranking contribution. Byes and non-ranking 400:0 / 0:400 forfeits do not count. Confirmed Blubry aliases are resolved for this calculation. The source ranking values, positions and audit records remain intact. Other organizations retain their existing counting rules.
-
-Daniel Ziarnik illustrates why source-list membership cannot establish eligibility: the imported Amsonia ranking (10 November 2026) includes him at 112.14. His last recorded club appearance is Itajara (3 March 2026, five games), outside the 10 May–10 November window. His computed count is therefore zero and he is omitted under the 10-game rule. Previously the count was recalculated but the source membership was retained, incorrectly displaying this stale entry.
+Repeating a calculation with unchanged data is a no-op, including cache publication. Historical values downloaded from the old service can differ from the locally calculated ranking; imports use the documented local selection rules and do not consult those old values. PFS imports and their ranking rules are unchanged.
 
 ### Club GP
 
@@ -103,7 +89,7 @@ php bin/console app:clubs:tournaments:import \
   tests/Fixtures/club_gp/24112026_Blubry566_GP3_Halacha/24112026_Blubry566_GP3_HalachaHH.txt 4 --gp
 ```
 
-The adjacent final standings file is discovered automatically; `--standings=PATH` overrides it. GP and the existing import are committed together. Duplicate imports fail without adding results. If the published club ranking is unavailable or the legacy page explicitly has an empty tournament heading, the import succeeds with a warning and keeps the last published ranking.
+The adjacent final standings file is discovered automatically; `--standings=PATH` overrides it. GP and the existing import are committed together. Duplicate imports fail without adding results. The club ranking is calculated locally as part of the same transaction.
 
 For already imported GP1/GP2, run `app:clubs:gp:backfill 4 --dry-run`, inspect the report, then run without `--dry-run`. Other events require an explicit verified `--selection=PATH` JSON; organizationId must match the argument. Sources and every stored participant/game are checked before any classification. This changes GP assignment and audit 9010, not source results or import audit 9002. Repeating it is a no-op.
 

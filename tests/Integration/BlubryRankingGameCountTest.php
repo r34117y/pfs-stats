@@ -88,6 +88,13 @@ final class BlubryRankingGameCountTest extends PfsImportDatabaseTestCase
         self::assertSame(8, $this->counts(102)[10]);
     }
 
+    public function testCalculatedRankingMergesAliasGamesAndScalpsIntoCanonicalProfile(): void
+    {
+        $this->event(101, 20261001, 4, 200, 12);
+        $this->event(102, 20261117, 6, 150);
+        self::assertSame([['player_id' => 10, 'position' => 1, 'rank' => 150.0, 'games' => 10]], (new \App\Service\ClubTournamentRankingCalculator($this->db))->calculate(21, 102));
+    }
+
     public function testCompleteSnapshotUsesCalculatedCountAndPreservesSourceRecord(): void
     {
         $this->event(101, 20261117, 10, 200);
