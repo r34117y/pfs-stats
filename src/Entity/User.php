@@ -11,6 +11,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'app_user')]
 #[ORM\UniqueConstraint(name: 'UNIQ_IDENTIFIER_EMAIL', fields: ['email'])]
+#[ORM\UniqueConstraint(name: 'UNIQ_USER_PASSWORD_RESET_TOKEN', fields: ['passwordResetTokenHash'])]
 #[UniqueEntity(fields: ['email'], message: 'There is already an account with this email.')]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
@@ -33,6 +34,12 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(options: ['default' => true])]
     private bool $requiresPasswordChange = true;
+
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $passwordResetTokenHash = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $passwordResetExpiresAt = null;
 
     #[ORM\Column(nullable: true)]
     private ?int $yearOfBirth = null;
@@ -95,6 +102,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setPassword(string $password): static
     {
         $this->password = $password;
+        $this->passwordResetTokenHash = null;
+        $this->passwordResetExpiresAt = null;
 
         return $this;
     }

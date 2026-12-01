@@ -16,6 +16,10 @@ class RequirePasswordChangeSubscriber implements EventSubscriberInterface
         'app_login',
         'app_logout',
         'app_user_change_password',
+        'app_reset_password_request',
+        'app_reset_password_sent',
+        'app_reset_password_token',
+        'app_reset_password_new',
     ];
 
     public function __construct(
